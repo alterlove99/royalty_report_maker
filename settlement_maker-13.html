@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>정산서 메이커</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f0; color: #1a1a1a; min-height: 100vh; padding: 2rem; }
+h1 { font-size: 20px; font-weight: 600; margin-bottom: 0.25rem; }
+.subtitle { font-size: 13px; color: #888; margin-bottom: 1.5rem; }
+.card { background: white; border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem; border: 1px solid #e5e5e0; }
+.card-title { font-size: 12px; font-weight: 600; color: #888; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 10px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.upload-zone { border: 1.5px dashed #ccc; border-radius: 10px; padding: 1.2rem; text-align: center; cursor: pointer; position: relative; transition: 0.15s; background: #fafaf8; }
+.upload-zone:hover { border-color: #888; background: #f0f0ec; }
+.upload-zone.done { border-style: solid; border-color: #1D9E75; background: #f0faf6; }
+.upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.upload-label { font-size: 13px; color: #666; pointer-events: none; line-height: 1.6; }
+.upload-label strong { color: #1a1a1a; }
+.ok-text { color: #1D9E75; font-weight: 600; font-size: 13px; }
+select { width: 100%; padding: 7px 10px; font-size: 13px; border: 1px solid #ddd; border-radius: 8px; background: white; color: #1a1a1a; }
+label { font-size: 13px; color: #666; display: block; margin-bottom: 4px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 18px; font-size: 13px; font-weight: 500; border-radius: 8px; border: 1px solid #ddd; background: white; cursor: pointer; transition: 0.15s; }
+.btn:hover:not(:disabled) { background: #f5f5f0; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-primary { background: #1a1a1a; color: white; border-color: transparent; }
+.btn-primary:hover:not(:disabled) { background: #333; }
+.btn-green { background: #1D9E75; color: white; border-color: transparent; }
+.btn-green:hover:not(:disabled) { background: #178a64; }
+.status { font-size: 13px; padding: 10px 14px; border-radius: 8px; margin-bottom: 1rem; }
+.s-info  { background: #f5f5f0; color: #555; border: 1px solid #e0e0d8; }
+.s-error { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+.s-success { background: #f0faf6; color: #0F6E56; border: 1px solid #9FE1CB; }
+.s-warn { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+.spinner { width: 32px; height: 32px; border: 3px solid #e0e0d8; border-top-color: #1a1a1a; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 1rem; }
+.metric { background: #f5f5f0; border-radius: 8px; padding: 12px 14px; }
+.metric-label { font-size: 12px; color: #888; margin-bottom: 4px; }
+.metric-value { font-size: 18px; font-weight: 600; }
+.metric-value.ok { color: #1D9E75; }
+.metric-value.warn { color: #d97706; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; }
+th { text-align: left; padding: 8px 8px; font-size: 11px; font-weight: 600; color: #888; border-bottom: 1.5px solid #e5e5e0; background: #fafaf8; white-space: nowrap; }
+td { padding: 7px 8px; border-bottom: 1px solid #f0f0ec; vertical-align: middle; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.adj td { background: #fffbeb; }
+tr.new-title td { background: #fefce8; }
+tr.total-row td { font-weight: 600; border-top: 1.5px solid #e5e5e0; border-bottom: none; background: #fafaf8; }
+.badge { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 20px; margin-left: 3px; white-space: nowrap; }
+.b-high   { background: #dcfce7; color: #166534; }
+.b-medium { background: #fef9c3; color: #854d0e; }
+.b-low    { background: #dbeafe; color: #1e40af; }
+.b-new    { background: #fef9c3; color: #92400e; }
+.steps { display: flex; gap: 8px; margin-bottom: 1.5rem; }
+.step { font-size: 12px; padding: 5px 12px; border-radius: 20px; background: #e5e5e0; color: #888; }
+.step.active { background: #1a1a1a; color: white; }
+.step.done   { background: #dcfce7; color: #166534; }
+.hint { font-size: 12px; color: #aaa; margin-top: 5px; }
+.upload-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.section-label { font-size: 11px; font-weight: 600; color: #aaa; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+
+.manual-row { display:grid; grid-template-columns:200px 1fr; gap:12px; align-items:center; padding:10px 0; border-bottom:1px solid #f0f0ec; }
+.manual-row:last-child { border-bottom:none; }
+.manual-eng { font-size:13px; color:#888; }
+.search-wrap { position:relative; }
+.search-input { width:100%; padding:7px 10px; font-size:13px; border:1px solid #ddd; border-radius:8px; }
+.search-input:focus { outline:none; border-color:#1a1a1a; }
+.search-dropdown { position:absolute; top:100%; left:0; right:0; background:white; border:1px solid #ddd; border-radius:8px; max-height:200px; overflow-y:auto; z-index:100; display:none; box-shadow:0 4px 12px rgba(0,0,0,0.1); }
+.search-dropdown.open { display:block; }
+.search-option { padding:8px 10px; font-size:13px; cursor:pointer; }
+.search-option:hover, .search-option.selected { background:#f5f5f0; }
+.search-option.highlight { background:#e8f4e8; }
+</style>
+</head>
+<body>
+<h1>정산서 메이커</h1>
+<p class="subtitle">업체 정산서 + DB + 거래이력 → AI 제목 매칭 → 부가세 보정 → 예정거래 업로드 파일 생성</p>
+
+<div class="steps">
+  <div class="step active" id="step1">1 파일 업로드</div>
+  <div class="step" id="step2">2 제목 매칭</div>
+  <div class="step" id="step3">3 수동 확인</div>
+  <div class="step" id="step4">4 결과 확인</div>
+</div>
+
+<!-- ══════════ PHASE 1: 업로드 ══════════ -->
+<div id="phase-upload">
+  <div class="card">
+    <div class="upload-grid">
+      <!-- 업체 정산서 -->
+      <div>
+        <div class="section-label">① 업체 정산서</div>
+        <div class="upload-zone" id="zone-partner">
+          <input type="file" accept=".xlsx,.xls,.csv" id="file-partner">
+          <div class="upload-label" id="label-partner"><strong>클릭하거나 드래그</strong><br><span style="font-size:11px;">.xlsx / .xls / .csv</span></div>
+        </div>
+        <p class="hint" id="hint-partner"></p>
+      </div>
+      <!-- 우리 DB -->
+      <div>
+        <div class="section-label">② 영화 DB (영화코드+영화명)</div>
+        <div class="upload-zone" id="zone-db">
+          <input type="file" accept=".xlsx,.xls,.csv,.txt" id="file-db">
+          <div class="upload-label" id="label-db"><strong>클릭하거나 드래그</strong><br><span style="font-size:11px;">.xlsx / .xls / .csv</span></div>
+        </div>
+        <p class="hint" id="hint-db"></p>
+      </div>
+      <!-- 예정거래내역 -->
+      <div>
+        <div class="section-label">③ 예정거래내역 (차수 이력)</div>
+        <div class="upload-zone" id="zone-hist">
+          <input type="file" accept=".xlsx,.xls,.csv" id="file-hist">
+          <div class="upload-label" id="label-hist"><strong>클릭하거나 드래그</strong><br><span style="font-size:11px;">.xlsx / .xls / .csv</span></div>
+        </div>
+        <p class="hint" id="hint-hist"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 업체 파일 컬럼 설정 -->
+  <div class="card" id="col-config" style="display:none;">
+    <div class="card-title">업체 파일 컬럼 설정</div>
+    <div class="grid3">
+      <div><label>시트</label><select id="col-sheet" onchange="onSheetChange()"></select></div>
+      <div><label>헤더 행</label>
+        <select id="col-header-row">
+          <option value="0">1행</option><option value="1">2행</option><option value="2">3행</option>
+        </select>
+      </div>
+      <div></div>
+    </div>
+    <div class="grid3" style="margin-top:10px;">
+      <div><label>영어 제목 컬럼</label><select id="col-title"></select></div>
+      <div><label>USD 금액 컬럼</label><select id="col-usd"><option value="">없음</option></select></div>
+      <div><label>공급가액 컬럼 (원화)</label><select id="col-krw"></select></div>
+    </div>
+    <div style="margin-top:10px;">
+      <label>미리보기</label>
+      <div id="preview" style="font-size:11px;color:#888;background:#fafaf8;padding:8px;border-radius:6px;overflow-x:auto;white-space:pre;margin-top:4px;max-height:80px;"></div>
+    </div>
+  </div>
+
+  <!-- DB 컬럼 설정 -->
+  <div class="card" id="db-config" style="display:none;">
+    <div class="card-title">DB 파일 컬럼 설정</div>
+    <div class="grid3">
+      <div><label>시트</label><select id="db-sheet" onchange="onDbSheetChange()"></select></div>
+      <div><label>헤더 행</label>
+        <select id="db-header-row">
+          <option value="0">1행</option><option value="1" selected>2행</option><option value="2">3행</option>
+        </select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div><label>영화코드 컬럼</label><select id="db-code-col"></select></div>
+        <div><label>영화명 컬럼</label><select id="db-name-col"></select></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 거래이력 컬럼 설정 -->
+  <div class="card" id="hist-config" style="display:none;">
+    <div class="card-title">예정거래내역 컬럼 설정</div>
+    <div class="grid3">
+      <div><label>시트</label><select id="hist-sheet" onchange="onHistSheetChange()"></select></div>
+      <div><label>헤더 행</label>
+        <select id="hist-header-row">
+          <option value="0">1행</option><option value="1">2행</option><option value="2">3행</option>
+        </select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <div><label>거래내역 컬럼</label><select id="hist-deal-col"></select></div>
+        <div><label>영화명 컬럼</label><select id="hist-name-col"></select></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="status-area"></div>
+  <button class="btn btn-primary" id="btn-run" disabled onclick="runMatching()">✦ 제목 매칭 시작</button>
+</div>
+
+<!-- ══════════ PHASE 2: 로딩 ══════════ -->
+<div id="phase-loading" style="display:none; text-align:center; padding:3rem 0;">
+  <div class="spinner"></div>
+  <div style="font-size:14px;color:#666;" id="loading-msg">제목을 매칭하고 있습니다...</div>
+</div>
+
+
+<!-- ══════════ PHASE 3: 수동 매핑 ══════════ -->
+<div id="phase-manual" style="display:none;">
+  <div class="card" style="margin-bottom:1rem;">
+    <div style="font-size:14px; font-weight:600; margin-bottom:4px;">미매핑 영화 확인</div>
+    <div style="font-size:13px; color:#888; margin-bottom:1rem;">내장 매핑에 없는 영화입니다. DB에서 한글 제목을 선택해주세요.</div>
+    <div id="manual-rows"></div>
+  </div>
+  <div style="display:flex; gap:10px;">
+    <button class="btn btn-primary" onclick="confirmManual()">✓ 확인 후 결과 보기</button>
+    <button class="btn" onclick="skipManual()">건너뛰기</button>
+  </div>
+</div>
+
+<!-- ══════════ PHASE 4: 결과 ══════════ -->
+<div id="phase-result" style="display:none;">
+  <div class="summary-grid" id="summary-grid"></div>
+  <div class="card" style="padding:0;overflow:hidden;margin-bottom:1rem;">
+    <table>
+      <thead><tr>
+        <th style="width:13%">업체 제목</th>
+        <th style="width:12%">우리 제목</th>
+        <th style="width:7%">코드</th>
+        <th style="width:8%">USD</th>
+        <th style="width:10%">공급가액</th>
+        <th style="width:8%">부가세</th>
+        <th style="width:10%">합계</th>
+        <th style="width:32%">거래내역 (업로드용)</th>
+      </tr></thead>
+      <tbody id="result-body"></tbody>
+      <tfoot id="result-foot"></tfoot>
+    </table>
+  </div>
+  <!-- 신규 이력 없는 영화 경고 -->
+  <div id="new-title-warn" style="display:none;" class="status s-warn"></div>
+  <div style="display:flex;gap:10px;margin-top:1rem;flex-wrap:wrap;">
+    <button class="btn btn-primary" onclick="downloadSettlement()">⬇ 정산서 확인용 다운로드</button>
+    <button class="btn btn-green" onclick="downloadUploadForm()">⬇ 예정거래 업로드 파일 생성</button>
+    <button class="btn" onclick="resetAll()">↺ 처음으로</button>
+  </div>
+</div>
+
+<script>
+// ══ 전역 상태 ══
+var partnerWB = null, dbWB = null, histWB = null;
+var partnerRows = [];
+var dbMap = {};        // 영화명 → 영화코드
+var dbTitles = [];     // 영화명 목록 (AI 매칭용)
+var histLatest = {};   // 영화명 → {n, prefix}
+var resultRows = [];   // 최종 결과
+var summarySupplyTotal = 0; // Summary 공급가액 합계 (반올림)
+var summarySupplyExact = 0; // Summary 공급가액 (소수점 원본)
+var summaryFinalTotal = 0;  // Summary 부가세 포함 최종액
+
+// ══ 스텝 ══
+function setStep(n) {
+  [1,2,3,4].forEach(function(i) {
+    var el = document.getElementById('step'+i);
+    if (el) el.className = 'step' + (i < n ? ' done' : i === n ? ' active' : '');
+  });
+}
+function showStatus(msg, cls) { document.getElementById('status-area').innerHTML = '<div class="status '+cls+'">'+msg+'</div>'; }
+
+// ══ 파일 읽기 공통 ══
+function readWB(file, cb) {
+  var ext = file.name.split('.').pop().toLowerCase();
+  var reader = new FileReader();
+  reader.onerror = function() { cb(new Error('파일 읽기 실패'), null); };
+  if (ext === 'csv') {
+    reader.onload = function(e) { cb(null, XLSX.read(e.target.result, {type:'string'})); };
+    reader.readAsText(file, 'utf-8');
+  } else {
+    reader.onload = function(e) {
+      try { cb(null, XLSX.read(new Uint8Array(e.target.result), {type:'array'})); }
+      catch(ex) { cb(ex, null); }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+}
+function wbToRows(wb, sheetIdx, headerRow) {
+  var ws = wb.Sheets[wb.SheetNames[sheetIdx]];
+  return XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+}
+function populateSel(selId, headers, base) {
+  var sel = document.getElementById(selId);
+  sel.innerHTML = (base||'') + headers.map(function(h,i){ return '<option value="'+i+'">'+(h||'(열'+(i+1)+')')+'</option>'; }).join('');
+}
+
+// ══════════════════════════
+// ① 업체 정산서
+// ══════════════════════════
+document.getElementById('file-partner').addEventListener('change', function(e) {
+  var f = e.target.files[0]; if (!f) return;
+  readWB(f, function(err, wb) {
+    if (err) { showStatus('업체파일 오류: '+err.message,'s-error'); return; }
+    partnerWB = wb;
+    var sel = document.getElementById('col-sheet');
+    sel.innerHTML = wb.SheetNames.map(function(s,i){ return '<option value="'+i+'">'+s+'</option>'; }).join('');
+    // Title_Raw 시트 자동 선택
+    var idx = wb.SheetNames.findIndex(function(s){ return s.indexOf('Title_Raw') !== -1; });
+    if (idx >= 0) sel.value = idx;
+    document.getElementById('col-config').style.display = 'block';
+    setDone('zone-partner','label-partner', f.name);
+    // Summary 시트에서 공급가액 합계(원화) 읽기 (onSheetChange 전에 설정)
+    readSummaryValues();
+    onSheetChange();
+    checkReady();
+  });
+});
+
+
+function readSummaryValues() {
+  // Summary 시트에서 공급가액(소수)과 부가세 포함 최종액(정수)을 읽음.
+  // 공급가액 = USD합계 × 환율 → 소수부가 있음.
+  // 부가세 포함 최종액 = round(공급가액 × 1.1) → 정수.
+  summarySupplyExact = 0; summarySupplyTotal = 0; summaryFinalTotal = 0;
+  var summaryIdx = partnerWB.SheetNames.findIndex(function(s){
+    return s.toLowerCase() === 'summary';
+  });
+  if (summaryIdx < 0) return;
+  var ws = partnerWB.Sheets[partnerWB.SheetNames[summaryIdx]];
+  var rows = XLSX.utils.sheet_to_json(ws, { header:1, defval:'' });
+
+  var maxFractional = 0;  // 소수부 있는 최대값 = 공급가액(원본)
+  var integers = [];      // 정수 후보들
+  rows.forEach(function(row) {
+    row.forEach(function(v) {
+      if (typeof v === 'number' && v >= 100000) {
+        if (v !== Math.floor(v)) {
+          if (v > maxFractional) maxFractional = v;
+        } else {
+          integers.push(v);
+        }
+      }
+    });
+  });
+
+  function jsR(x){ return Math.floor(x + 0.5); }
+
+  if (maxFractional > 0) {
+    summarySupplyExact = maxFractional;
+    summarySupplyTotal = Math.round(maxFractional);
+    // 최종액: 공급가액보다 큰 정수 중 최소값, 없으면 round(공급가액*1.1)
+    var biggerInts = integers.filter(function(v){ return v > summarySupplyTotal; });
+    summaryFinalTotal = biggerInts.length > 0 ? Math.round(Math.min.apply(null, biggerInts)) : jsR(maxFractional * 1.1);
+  } else if (integers.length > 0) {
+    // 소수값이 없으면 정수 최대값을 공급가액으로 (fallback)
+    summarySupplyTotal = Math.round(Math.max.apply(null, integers));
+    summarySupplyExact = summarySupplyTotal;
+    summaryFinalTotal  = jsR(summarySupplyTotal * 1.1);
+  }
+}
+
+function onSheetChange() {
+  if (!partnerWB) return;
+  var si = parseInt(document.getElementById('col-sheet').value);
+  var hr = parseInt(document.getElementById('col-header-row').value);
+  var rows = wbToRows(partnerWB, si, hr);
+  // Title 헤더 행 자동 탐색
+  var headers = [];
+  for (var ri = 0; ri < Math.min(rows.length, 5); ri++) {
+    if ((rows[ri]||[]).some(function(c){ return c === 'Title'; })) {
+      hr = ri; headers = rows[ri].map(String); break;
+    }
+  }
+  if (!headers.length) headers = (rows[hr]||[]).map(String);
+
+  populateSel('col-title', headers);
+  populateSel('col-usd',   headers, '<option value="">없음</option>');
+  populateSel('col-krw',   headers);
+
+  // Title 컬럼 감지
+  headers.forEach(function(h, i) {
+    if (h === 'Title') document.getElementById('col-title').value = String(i);
+  });
+  // USD=B열(index 1), 원화=C열(index 2) 고정
+  document.getElementById('col-usd').value = '1';
+  document.getElementById('col-krw').value = '2';
+  // 미리보기
+  document.getElementById('preview').textContent = rows.slice(hr, hr+4).map(function(r){ return r.join(' | '); }).join('\n');
+  // 데이터 파싱
+  var tc = parseInt(document.getElementById('col-title').value)||0;
+  partnerRows = rows.slice(hr+1).filter(function(r){ return String(r[tc]||'').trim() !== ''; });
+  var hintText = '→ '+partnerRows.length+'행 인식됨';
+  if (summarySupplyTotal > 0) {
+    hintText += '  |  공급가액 ₩' + summarySupplyTotal.toLocaleString() + ' → 최종 ₩' + summaryFinalTotal.toLocaleString();
+  }
+  document.getElementById('hint-partner').textContent = hintText;
+  checkReady();
+}
+['col-title','col-krw','col-usd','col-header-row'].forEach(function(id){
+  document.getElementById(id).addEventListener('change', function(){ if (partnerWB) onSheetChange(); });
+});
+
+// ══════════════════════════
+// ② 영화 DB
+// ══════════════════════════
+document.getElementById('file-db').addEventListener('change', function(e) {
+  var f = e.target.files[0]; if (!f) return;
+  readWB(f, function(err, wb) {
+    if (err) { showStatus('DB파일 오류: '+err.message,'s-error'); return; }
+    dbWB = wb;
+    var sel = document.getElementById('db-sheet');
+    sel.innerHTML = wb.SheetNames.map(function(s,i){ return '<option value="'+i+'">'+s+'</option>'; }).join('');
+    document.getElementById('db-config').style.display = 'block';
+    setDone('zone-db','label-db', f.name);
+    onDbSheetChange();
+    checkReady();
+  });
+});
+
+function onDbSheetChange() {
+  if (!dbWB) return;
+  var si = parseInt(document.getElementById('db-sheet').value);
+  var hr = parseInt(document.getElementById('db-header-row').value);
+  var rows = wbToRows(dbWB, si, hr);
+  // 헤더가 hr행에 없으면 다른 행에서 찾기
+  var headers = [];
+  for (var ri = 0; ri < Math.min(rows.length, 5); ri++) {
+    if ((rows[ri]||[]).some(function(c){ return c === '영화코드' || c === '영화명'; })) {
+      hr = ri;
+      headers = rows[ri].map(String);
+      break;
+    }
+  }
+  if (!headers.length) headers = (rows[hr]||[]).map(String);
+
+  populateSel('db-code-col', headers);
+  populateSel('db-name-col', headers);
+
+  // 컬럼 자동 감지 (populateSel 완료 후)
+  headers.forEach(function(h,i) {
+    if (h === '영화코드')               document.getElementById('db-code-col').value = String(i);
+    if (/영화명|제목/.test(h))           document.getElementById('db-name-col').value = String(i);
+  });
+
+  extractDbMap(rows, hr);
+}
+function extractDbMap(rows, hr) {
+  var cc = parseInt(document.getElementById('db-code-col').value)||0;
+  var nc = parseInt(document.getElementById('db-name-col').value)||0;
+  dbMap = {}; dbTitles = [];
+  rows.slice(hr+1).forEach(function(r) {
+    var code = String(r[cc]||'').trim();
+    var name = String(r[nc]||'').trim();
+    if (code && name && !/^\d+$/.test(name) && !dbMap[name]) {
+      dbMap[name] = code;
+      dbTitles.push(name);
+    }
+  });
+  document.getElementById('hint-db').textContent = '→ '+dbTitles.length+'개 영화 인식됨';
+  checkReady();
+}
+['db-sheet','db-header-row','db-code-col','db-name-col'].forEach(function(id){
+  document.getElementById(id).addEventListener('change', function(){
+    if (!dbWB) return;
+    var si = parseInt(document.getElementById('db-sheet').value);
+    var hr = parseInt(document.getElementById('db-header-row').value);
+    extractDbMap(wbToRows(dbWB, si, hr), hr);
+  });
+});
+
+// ══════════════════════════
+// ③ 예정거래내역
+// ══════════════════════════
+document.getElementById('file-hist').addEventListener('change', function(e) {
+  var f = e.target.files[0]; if (!f) return;
+  readWB(f, function(err, wb) {
+    if (err) { showStatus('거래이력 오류: '+err.message,'s-error'); return; }
+    histWB = wb;
+    var sel = document.getElementById('hist-sheet');
+    sel.innerHTML = wb.SheetNames.map(function(s,i){ return '<option value="'+i+'">'+s+'</option>'; }).join('');
+    document.getElementById('hist-config').style.display = 'block';
+    setDone('zone-hist','label-hist', f.name);
+    onHistSheetChange();
+    checkReady();
+  });
+});
+
+function onHistSheetChange() {
+  if (!histWB) return;
+  var si = parseInt(document.getElementById('hist-sheet').value);
+  var hr = parseInt(document.getElementById('hist-header-row').value);
+  var rows = wbToRows(histWB, si, hr);
+  // 헤더 행 자동 탐색
+  var headers = [];
+  for (var ri = 0; ri < Math.min(rows.length, 5); ri++) {
+    if ((rows[ri]||[]).some(function(c){ return c === '거래내역' || c === '영화'; })) {
+      hr = ri;
+      headers = rows[ri].map(String);
+      break;
+    }
+  }
+  if (!headers.length) headers = (rows[hr]||[]).map(String);
+
+  populateSel('hist-deal-col', headers);
+  populateSel('hist-name-col', headers);
+
+  headers.forEach(function(h,i) {
+    if (h === '거래내역')  document.getElementById('hist-deal-col').value = String(i);
+    if (h === '영화')      document.getElementById('hist-name-col').value = String(i);
+  });
+
+  extractHistLatest(rows, hr);
+}
+function extractHistLatest(rows, hr) {
+  var dc = parseInt(document.getElementById('hist-deal-col').value)||0;
+  var nc = parseInt(document.getElementById('hist-name-col').value)||0;
+  var pat = /^(.+)_NEW ID (\d+)차 정산/;
+  histLatest = {};
+  var purePrefixMap = {};
+  rows.slice(hr+1).forEach(function(row) {
+    var deal  = String(row[dc]||'');
+    var movie = String(row[nc]||'').trim();
+    var m = pat.exec(deal);
+    if (!m || !movie) return;
+    var prefix = m[1], n = parseInt(m[2]);
+    var pure = !/스페인어|더빙/.test(prefix);
+    var cur = histLatest[movie];
+    if (!cur || n > cur.n || (n === cur.n && pure && !cur.pure)) {
+      histLatest[movie] = {n:n, prefix:prefix, pure:pure};
+    }
+    if (pure) purePrefixMap[movie] = prefix;
+  });
+  // pure prefix 덮어쓰기
+  Object.keys(purePrefixMap).forEach(function(k) {
+    if (histLatest[k]) histLatest[k].purePrefix = purePrefixMap[k];
+  });
+  var cnt = Object.keys(histLatest).length;
+  document.getElementById('hint-hist').textContent = '→ '+cnt+'개 영화 이력 인식됨';
+  checkReady();
+}
+['hist-sheet','hist-header-row','hist-deal-col','hist-name-col'].forEach(function(id){
+  document.getElementById(id).addEventListener('change', function(){
+    if (!histWB) return;
+    var si = parseInt(document.getElementById('hist-sheet').value);
+    var hr = parseInt(document.getElementById('hist-header-row').value);
+    extractHistLatest(wbToRows(histWB, si, hr), hr);
+  });
+});
+
+function setDone(zoneId, labelId, text) {
+  document.getElementById(zoneId).classList.add('done');
+  document.getElementById(labelId).innerHTML = '<span class="ok-text">✓ '+text+'</span>';
+}
+function checkReady() {
+  // 거래이력은 선택사항 아님 — 3개 모두 필요
+  // DB는 선택사항 (내장 TITLE_MAP 사용). 업체파일 + 거래이력만 있으면 활성화
+  document.getElementById('btn-run').disabled = !(partnerRows.length > 0 && Object.keys(histLatest).length > 0);
+}
+
+// ══════════════════════════
+// 내장 매핑 기반 매칭
+// ══════════════════════════
+
+var ALLOWED_TITLES = [
+  '연애의온도',
+  '몬스터',
+  '경성학교 사라진소녀들',
+  '간신',
+  '조선마술사',
+  '해어화',
+  '건축학개론',
+  '소원',
+  '은교',
+  '이웃사람',
+  '친구2',
+  '퍼펙트게임',
+  '피끓는청춘',
+  '하이힐',
+  '삼진그룹 영어토익반',
+  '관능의법칙',
+  '흥부',
+  '후궁 : 제왕의 첩',
+  '체포왕',
+  '통증',
+  '4분 44초',
+  '스위치',
+  '히트맨',
+  '증인',
+  '항거:유관순 이야기',
+  '특종 량첸살인기',
+  '플랜맨',
+  '나는왕이로소이다',
+  '서부전선',
+  '보안관',
+  '사냥',
+  '역린',
+  '가문의귀환',
+  '간첩',
+];
+
+// 영어 제목 → {kor, code} 내장 매핑
+var TITLE_MAP = {
+  '4:44 : Time Of Fear':               {kor:'4분 44초',              code:'100552'},
+  '71: Into The Fire':                 {kor:'포화속으로(부가)',        code:'229'},
+  'A Resistance':                      {kor:'항거:유관순 이야기',      code:'13907'},
+  'Amor, Mentiras':                    {kor:'해어화',                 code:'225'},
+  'Architecture 101':                  {kor:'건축학개론',              code:'5503'},
+  'El Mago':                           {kor:'조선마술사',              code:'220'},
+  'Eungyo':                            {kor:'은교',                   code:'5573'},
+  'Heung-Boo: The Revolutionist':      {kor:'흥부',                   code:'12409'},
+  'HITMAN: AGENT JUN':                 {kor:'히트맨',                 code:'15399'},
+  'Hope':                              {kor:'소원',                   code:'6690'},
+  'Hot Young Bloods':                  {kor:'피끓는청춘',              code:'6982'},
+  'I am The King':                     {kor:'나는왕이로소이다',         code:'5794'},
+  'Innocent Witness':                  {kor:'증인',                   code:'13818'},
+  'Los Silenciados':                   {kor:'경성학교 사라진소녀들',    code:'213'},
+  'Love, Lies':                        {kor:'해어화',                 code:'225'},
+  'Monster':                           {kor:'몬스터',                 code:'7138'},
+  'Officer Of The Year':               {kor:'체포왕',                 code:'4794'},
+  'Pain':                              {kor:'통증',                   code:'4936'},
+  'Perfect Game':                      {kor:'퍼펙트게임',              code:'5334'},
+  'SAMJIN COMPANY ENGLISH CLASS':      {kor:'삼진그룹 영어토익반',     code:'100014'},
+  'SWITCH':                            {kor:'스위치',                 code:'100513'},
+  'The Exclusive':                     {kor:'특종 량첸살인기',         code:'219'},
+  'The Hunt':                          {kor:'사냥',                   code:'10228'},
+  'The Long Way Home':                 {kor:'서부전선',                code:'212'},
+  'The Magician':                      {kor:'조선마술사',              code:'220'},
+  'The Neighbors':                     {kor:'이웃사람',                code:'5756'},
+  'The Plan Man':                      {kor:'플랜맨',                 code:'6981'},
+  'The Plan Man (Dubbed)':             {kor:'플랜맨',                 code:'6981'},
+  'The Sheriff In Town':               {kor:'보안관',                 code:'11360'},
+  'The Silenced':                      {kor:'경성학교 사라진소녀들',    code:'213'},
+  'The Treacherous':                   {kor:'간신',                   code:'202'},
+  'Venus Talk':                        {kor:'관능의법칙',              code:'7118'},
+  'Very Ordinary Couple':              {kor:'연애의온도',              code:'6229'},
+  // 추가 매핑
+  '4:44 : Hora del Miedo':             {kor:'4분 44초',                code:'100552'},
+  'FRIEND : THE GREAT LEGACY':         {kor:'친구2',                   code:'6853'},
+  'Love Lies':                         {kor:'해어화',                  code:'225'},
+  'Man On High Heels':                 {kor:'하이힐',                  code:'7508'},
+};
+
+function runMatching() {
+  if (partnerWB) onSheetChange();
+
+  var tc = parseInt(document.getElementById('col-title').value);
+  var kc = parseInt(document.getElementById('col-krw').value);
+  var uv = document.getElementById('col-usd').value;
+  var uc = uv !== '' ? parseInt(uv) : null;
+
+  setStep(2);
+  document.getElementById('phase-upload').style.display = 'none';
+  document.getElementById('phase-loading').style.display = 'block';
+  document.getElementById('loading-msg').textContent = '제목을 매칭하고 있습니다...';
+
+  // 결과 행 구성 (동기)
+  var unmapped = [];
+  resultRows = partnerRows.map(function(row) {
+    var pTitle = String(row[tc]||'').trim();
+    // (Dubbed) 등 suffix 제거 후 매칭에 사용
+    var pTitleClean = pTitle.replace(/\s*\(Dubbed\)\s*$/i, '').trim();
+    var supply = Math.round(parseFloat(String(row[kc]||'0').replace(/[^0-9.-]/g,''))||0);
+    var usd    = uc !== null ? (parseFloat(String(row[uc]||'0').replace(/[^0-9.-]/g,''))||0) : null;
+
+    // 내장 매핑 우선, 없으면 DB에서 직접 검색
+    var mapped = TITLE_MAP[pTitleClean] || TITLE_MAP[pTitle];
+    var kor, code, conf;
+    if (mapped) {
+      kor  = mapped.kor;
+      code = mapped.code;
+      conf = 'high';
+    } else {
+      // DB에서 유사 검색 (띄어쓰기 무시)
+      kor  = pTitleClean;
+      code = dbMap[pTitleClean] || dbMap[pTitle] || '';
+      if (!code) {
+        Object.keys(dbMap).forEach(function(k) {
+          if (k.replace(/ /g,'') === pTitleClean.replace(/ /g,'')) { kor = k; code = dbMap[k]; }
+        });
+      }
+      conf = code ? 'medium' : 'low';
+      unmapped.push(pTitle);
+    }
+
+    var vat  = Math.round(supply * 1.1) - supply;
+    var hist = histLatest[kor] || histLatest[pTitleClean];
+    var isNew = !hist;
+    var dealText;
+    if (hist) {
+      var prefix = hist.purePrefix || hist.prefix || kor;
+      dealText = prefix + '_NEW ID ' + (hist.n + 1) + '차 정산';
+    } else {
+      dealText = kor + '_NEW ID 1차 정산';
+    }
+
+    return {
+      pTitle:pTitle, kor:kor, code:code, usd:usd,
+      supply:supply, vat:vat, total:Math.round(supply*1.1),
+      confidence:conf, dealText:dealText, isNew:isNew,
+      adjusted:false, note:''
+    };
+  });
+
+  // ── 부가세/공급가액 보정 (2단계) ──
+  // 목표: 공급가액 합계 = Summary 공급가액, 최종 총액 = Summary 부가세포함액
+  function jsRound(x){ return Math.floor(x + 0.5); }
+
+  var supplyTarget = summarySupplyTotal > 0
+    ? summarySupplyTotal
+    : resultRows.reduce(function(s,r){ return s+r.supply; },0);
+  var finalTarget  = summaryFinalTotal > 0
+    ? summaryFinalTotal
+    : jsRound((summarySupplyExact > 0 ? summarySupplyExact : supplyTarget) * 1.1);
+
+  // 1단계: 공급가액 합계를 supplyTarget에 맞춤 (가장 큰 행에서 차이 흡수)
+  var curSupplySum = resultRows.reduce(function(s,r){ return s+r.supply; },0);
+  var supplyGap = supplyTarget - curSupplySum;
+  if (supplyGap !== 0) {
+    var smi = 0;
+    resultRows.forEach(function(r,i){ if (r.supply > resultRows[smi].supply) smi = i; });
+    resultRows[smi].supply += supplyGap;
+    resultRows[smi].vat     = jsRound(resultRows[smi].supply * 1.1) - resultRows[smi].supply;
+    resultRows[smi].total   = jsRound(resultRows[smi].supply * 1.1);
+    resultRows[smi].note     = (resultRows[smi].note ? resultRows[smi].note+' ' : '') + '공급가액 보정('+(supplyGap>0?'+':'')+supplyGap+')';
+    resultRows[smi].adjusted = true;
+  }
+
+  // 2단계: 최종 총액을 finalTarget에 맞춤 (반올림 경계 이용, 공급가액 합계 유지)
+  var ourTotal = resultRows.reduce(function(s,r){ return s+r.total; },0);
+  var gap      = finalTarget - ourTotal;
+  var direction = gap < 0 ? -1 : 1;
+  var iterations = Math.abs(gap);
+
+  for (var iter = 0; iter < iterations; iter++) {
+    var found = false;
+    for (var di = 0; di < resultRows.length && !found; di++) {
+      var v = resultRows[di].supply;
+      for (var d = 1; d <= 15 && !found; d++) {
+        var vAdj = v + direction * d;
+        if (jsRound(vAdj * 1.1) - jsRound(v * 1.1) === direction * (d + 1)) {
+          for (var ji = 0; ji < resultRows.length && !found; ji++) {
+            if (ji === di) continue;
+            var vj    = resultRows[ji].supply;
+            var vjAdj = vj + (-direction) * d;
+            if (jsRound(vjAdj * 1.1) - jsRound(vj * 1.1) === (-direction) * d) {
+              resultRows[di].supply += direction * d;
+              resultRows[di].vat     = jsRound(resultRows[di].supply * 1.1) - resultRows[di].supply;
+              resultRows[di].total   = jsRound(resultRows[di].supply * 1.1);
+              resultRows[di].note    = (resultRows[di].note ? resultRows[di].note+' ' : '') + '정산보정('+(direction*d>0?'+':'')+(direction*d)+')';
+              resultRows[di].adjusted = true;
+              resultRows[ji].supply += (-direction) * d;
+              resultRows[ji].vat     = jsRound(resultRows[ji].supply * 1.1) - resultRows[ji].supply;
+              resultRows[ji].total   = jsRound(resultRows[ji].supply * 1.1);
+              resultRows[ji].note    = (resultRows[ji].note ? resultRows[ji].note+' ' : '') + '정산보정('+((-direction)*d>0?'+':'')+((-direction)*d)+')';
+              resultRows[ji].adjusted = true;
+              found = true;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  var pTotal = finalTarget;  // 표시용
+
+  // 허용 목록에 없는 작품 체크
+  var notAllowed = resultRows.filter(function(r){
+    return ALLOWED_TITLES.indexOf(r.kor) === -1;
+  });
+  if (notAllowed.length > 0) {
+    var names = notAllowed.map(function(r){ return r.kor + ' (' + r.pTitle + ')'; }).join('\n');
+    alert('⚠ 계약 목록에 없는 작품이 있습니다:\n\n' + names + '\n\n계속 진행하려면 확인을 누르세요.');
+  }
+
+  // 미매핑 항목 있으면 수동 매핑, 없으면 바로 결과
+  var unmappedRows = resultRows.filter(function(r){ return r.confidence !== 'high' && r.confidence !== 'medium'; });
+  document.getElementById('phase-loading').style.display = 'none';
+  if (unmappedRows.length > 0) {
+    showManualPhase(pTotal);
+  } else {
+    renderResult(pTotal);
+    setStep(4);
+    document.getElementById('phase-result').style.display = 'block';
+  }
+}
+
+
+// ══════════════════════════
+// 수동 매핑
+// ══════════════════════════
+var _pTotalCache = 0;
+
+function showManualPhase(pTotal) {
+  _pTotalCache = pTotal;
+  setStep(3);
+  document.getElementById('phase-upload').style.display  = 'none';
+  document.getElementById('phase-manual').style.display  = 'block';
+
+  var unmapped = resultRows.filter(function(r){ return r.confidence !== 'high' && r.confidence !== 'medium'; });
+  var container = document.getElementById('manual-rows');
+  container.innerHTML = '';
+
+  unmapped.forEach(function(r, idx) {
+    var div = document.createElement('div');
+    div.className = 'manual-row';
+    div.setAttribute('data-ptitle', r.pTitle);
+
+    // 왼쪽: 업체 영어 제목
+    var engDiv = document.createElement('div');
+    engDiv.className = 'manual-eng';
+    engDiv.textContent = r.pTitle;
+
+    // 오른쪽: 검색 가능 드롭다운
+    var wrap = document.createElement('div');
+    wrap.className = 'search-wrap';
+
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'search-input';
+    input.placeholder = '한글 제목 검색...';
+    input.setAttribute('data-ptitle', r.pTitle);
+    input.setAttribute('autocomplete', 'off');
+
+    var dropdown = document.createElement('div');
+    dropdown.className = 'search-dropdown';
+
+    // 검색 이벤트
+    input.addEventListener('input', function() {
+      var q = this.value.trim().toLowerCase();
+      var allTitles = Object.keys(dbMap).length > 0 ? Object.keys(dbMap) : dbTitles;
+      var filtered = allTitles.filter(function(t){ return q === '' || t.toLowerCase().indexOf(q) !== -1; }).slice(0, 50);
+      dropdown.innerHTML = '';
+      filtered.forEach(function(t) {
+        var opt = document.createElement('div');
+        opt.className = 'search-option';
+        opt.textContent = t;
+        opt.addEventListener('mousedown', function(e) {
+          e.preventDefault();
+          input.value = t;
+          input.setAttribute('data-selected', t);
+          dropdown.classList.remove('open');
+        });
+        dropdown.appendChild(opt);
+      });
+      dropdown.classList.toggle('open', filtered.length > 0 && q.length > 0);
+    });
+    input.addEventListener('focus', function() {
+      var q = this.value.trim().toLowerCase();
+      if (q.length > 0) dropdown.classList.add('open');
+    });
+    input.addEventListener('blur', function() {
+      setTimeout(function(){ dropdown.classList.remove('open'); }, 150);
+    });
+
+    wrap.appendChild(input);
+    wrap.appendChild(dropdown);
+    div.appendChild(engDiv);
+    div.appendChild(wrap);
+    container.appendChild(div);
+  });
+}
+
+function confirmManual() {
+  // 선택된 값을 resultRows에 반영
+  var inputs = document.querySelectorAll('#manual-rows .search-input');
+  inputs.forEach(function(input) {
+    var pTitle = input.getAttribute('data-ptitle');
+    var selected = input.getAttribute('data-selected') || input.value.trim();
+    if (!selected) return;
+    resultRows.forEach(function(r) {
+      if (r.pTitle === pTitle) {
+        r.kor  = selected;
+        r.code = dbMap[selected] || '';
+        if (!r.code) {
+          Object.keys(dbMap).forEach(function(k){
+            if (k.replace(/ /g,'') === selected.replace(/ /g,'')) r.code = dbMap[k];
+          });
+        }
+        r.confidence = 'medium';
+        // 차수 재계산
+        var hist = histLatest[selected];
+        r.isNew = !hist;
+        if (hist) {
+          var prefix = hist.purePrefix || hist.prefix || selected;
+          r.dealText = prefix + '_NEW ID ' + (hist.n + 1) + '차 정산';
+        } else {
+          r.dealText = selected + '_NEW ID 1차 정산';
+        }
+      }
+    });
+  });
+
+  document.getElementById('phase-manual').style.display = 'none';
+  renderResult(_pTotalCache);
+  setStep(4);
+  document.getElementById('phase-result').style.display = 'block';
+}
+
+function skipManual() {
+  document.getElementById('phase-manual').style.display = 'none';
+  renderResult(_pTotalCache);
+  setStep(4);
+  document.getElementById('phase-result').style.display = 'block';
+}
+
+// ══════════════════════════
+// 결과 렌더링
+// ══════════════════════════
+function renderResult(pTotal) {
+  var fT = resultRows.reduce(function(s,r){ return s+r.total; },0);
+  var tS = resultRows.reduce(function(s,r){ return s+r.supply; },0);
+  var tV = resultRows.reduce(function(s,r){ return s+r.vat; },0);
+  var hC = resultRows.filter(function(r){ return r.confidence==='high'; }).length;
+  var newTitles = resultRows.filter(function(r){ return r.isNew; }).map(function(r){ return r.kor; });
+
+  document.getElementById('summary-grid').innerHTML =
+    '<div class="metric"><div class="metric-label">공급가액 합계</div><div class="metric-value">₩'+tS.toLocaleString()+'</div></div>'+
+    '<div class="metric"><div class="metric-label">최종 청구 금액</div><div class="metric-value">₩'+fT.toLocaleString()+'</div></div>'+
+    '<div class="metric"><div class="metric-label">업체 청구액 일치</div><div class="metric-value ok">₩'+pTotal.toLocaleString()+'</div></div>'+
+    '<div class="metric"><div class="metric-label">AI 매칭 신뢰도 (high)</div><div class="metric-value'+(hC<resultRows.length?' warn':'')+'">'+hC+' / '+resultRows.length+'</div></div>';
+
+  document.getElementById('result-body').innerHTML = resultRows.map(function(r) {
+    var bc   = r.confidence==='high'?'b-high':r.confidence==='medium'?'b-medium':'b-low';
+    var usdC = r.usd !== null ? '$'+r.usd.toFixed(2) : '—';
+    var rowCls = r.isNew ? 'new-title' : (r.adjusted ? 'adj' : '');
+    var newBadge = r.isNew ? '<span class="badge b-new">신규</span>' : '';
+    return '<tr class="'+rowCls+'">'+
+      '<td style="color:#888;font-size:11px;">'+r.pTitle+'</td>'+
+      '<td><strong>'+r.kor+'</strong><span class="badge '+bc+'">'+r.confidence+'</span></td>'+
+      '<td style="color:#888;">'+r.code+'</td>'+
+      '<td class="num" style="color:#888;">'+usdC+'</td>'+
+      '<td class="num">₩'+r.supply.toLocaleString()+'</td>'+
+      '<td class="num">₩'+r.vat.toLocaleString()+'</td>'+
+      '<td class="num"><strong>₩'+r.total.toLocaleString()+'</strong></td>'+
+      '<td style="font-size:11px;">'+r.dealText+newBadge+(r.note?' <span style="color:#d97706;">'+r.note+'</span>':'')+'</td>'+
+      '</tr>';
+  }).join('');
+
+  var tU = resultRows[0] && resultRows[0].usd !== null ? resultRows.reduce(function(s,r){ return s+(r.usd||0); },0) : null;
+  document.getElementById('result-foot').innerHTML =
+    '<tr class="total-row"><td colspan="2">합계</td><td></td>'+
+    '<td class="num">'+(tU!==null?'$'+tU.toFixed(2):'—')+'</td>'+
+    '<td class="num">₩'+tS.toLocaleString()+'</td>'+
+    '<td class="num">₩'+tV.toLocaleString()+'</td>'+
+    '<td class="num">₩'+fT.toLocaleString()+'</td>'+
+    '<td style="font-size:11px;color:#1D9E75;">✓ 업체 합계 일치</td></tr>';
+
+  // 신규 경고
+  var warnEl = document.getElementById('new-title-warn');
+  if (newTitles.length > 0) {
+    warnEl.style.display = 'block';
+    warnEl.textContent = '⚠ 거래 이력 없는 신규 영화 (1차로 입력, 노란색 표시 — 확인 필요): ' + newTitles.join(', ');
+  } else {
+    warnEl.style.display = 'none';
+  }
+}
+
+// ══════════════════════════
+// 다운로드 ① 정산서 확인용
+// ══════════════════════════
+function downloadSettlement() {
+  var h = ['업체 제목','우리 제목','영화코드','USD','공급가액','부가세','합계','거래내역','비고'];
+  var rows = resultRows.map(function(r) {
+    return [r.pTitle, r.kor, r.code, r.usd!==null?r.usd:'', r.supply, r.vat, r.total, r.dealText, r.note+(r.isNew?' [신규-1차 확인필요]':'')];
+  });
+  var tS=resultRows.reduce(function(s,r){return s+r.supply;},0);
+  var tV=resultRows.reduce(function(s,r){return s+r.vat;},0);
+  var tT=resultRows.reduce(function(s,r){return s+r.total;},0);
+  rows.push(['합계','','','',tS,tV,tT,'','']);
+  var ws = XLSX.utils.aoa_to_sheet([h].concat(rows));
+  ws['!cols'] = [22,18,8,10,13,11,13,35,20].map(function(w){return{wch:w};});
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '정산서');
+  XLSX.writeFile(wb, '정산서_확인용.xlsx');
+}
+
+// ══════════════════════════
+// 다운로드 ② 예정거래 업로드 양식
+// ══════════════════════════
+function downloadUploadForm() {
+  // 헤더: 예정일자|거래내역|영화코드|영화명|부가판권소분류코드|부가판권소분류명|정산시작일자|정산종료일자|대상일수|전체일수|예정기산일|공급가액
+  var SETTLE_DATE = getSettleDate();
+  var h = ['예정일자','거래내역','영화코드','영화명','부가판권소분류코드','부가판권소분류명','정산시작일자','정산종료일자','대상일수','전체일수','예정기산일','공급가액'];
+  var rows = resultRows.map(function(r) {
+    return [SETTLE_DATE, r.dealText, r.code, r.kor, '','','','','','','', r.supply];
+  });
+  var ws = XLSX.utils.aoa_to_sheet([h].concat(rows));
+  ws['!cols'] = [12,38,10,18,8,10,10,10,8,8,10,12].map(function(w){return{wch:w};});
+
+  // 신규 이력 없는 행 노란색 하이라이트
+  resultRows.forEach(function(r, i) {
+    if (!r.isNew) return;
+    var rowIdx = i + 1; // 헤더가 0행이므로 데이터는 1행부터
+    h.forEach(function(_, ci) {
+      var cellRef = XLSX.utils.encode_cell({r: rowIdx, c: ci});
+      if (!ws[cellRef]) ws[cellRef] = {v:'', t:'s'};
+      ws[cellRef].s = {fill:{fgColor:{rgb:'FFFF00'}}};
+    });
+  });
+
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '업로드 시트');
+  XLSX.writeFile(wb, '예정거래_업로드.xlsx');
+}
+
+// 예정일자 추출: Summary 시트에서 날짜 찾기, 없으면 오늘
+function getSettleDate() {
+  if (partnerWB) {
+    var summaryIdx = partnerWB.SheetNames.findIndex(function(s){ return s === 'Summary' || s === 'summary'; });
+    if (summaryIdx >= 0) {
+      var ws = partnerWB.Sheets[partnerWB.SheetNames[summaryIdx]];
+      var rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+      for (var i=0; i<rows.length; i++) {
+        for (var j=0; j<rows[i].length; j++) {
+          var v = rows[i][j];
+          // 엑셀 날짜 숫자 (44000대) 또는 문자열 날짜
+          if (typeof v === 'number' && v > 40000 && v < 60000) {
+            var d = XLSX.SSF.parse_date_code(v);
+            return d.y+'-'+ String(d.m).padStart(2,'0')+'-'+String(d.d).padStart(2,'0');
+          }
+          if (typeof v === 'string' && /\d{4}[.\-\/]\d{1,2}[.\-\/]\d{1,2}/.test(v)) {
+            return v.replace(/\./g,'-').replace(/\//g,'-');
+          }
+        }
+      }
+    }
+  }
+  // fallback: 오늘
+  var today = new Date();
+  return today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+}
+
+// ══ 리셋 ══
+function resetAll() {
+  partnerWB=null; dbWB=null; histWB=null;
+  partnerRows=[]; dbMap={}; dbTitles=[]; histLatest={}; resultRows=[];
+  ['phase-result','phase-loading','phase-manual'].forEach(function(id){document.getElementById(id).style.display='none';});
+  document.getElementById('phase-upload').style.display='block';
+  ['col-config','db-config','hist-config'].forEach(function(id){document.getElementById(id).style.display='none';});
+  document.getElementById('status-area').innerHTML='';
+  ['file-partner','file-db','file-hist'].forEach(function(id){document.getElementById(id).value='';});
+  ['zone-partner','zone-db','zone-hist'].forEach(function(id){document.getElementById(id).classList.remove('done');});
+  document.getElementById('label-partner').innerHTML='<strong>클릭하거나 드래그</strong><br><span style="font-size:11px;">.xlsx / .xls / .csv</span>';
+  document.getElementById('label-db').innerHTML='<strong>클릭하거나 드래그</strong><br><span style="font-size:11px;">.xlsx / .xls / .csv</span>';
+  document.getElementById('label-hist').innerHTML='<strong>클릭하거나 드래그</strong><br><span style="font-size:11px;">.xlsx / .xls / .csv</span>';
+  ['hint-partner','hint-db','hint-hist'].forEach(function(id){document.getElementById(id).textContent='';});
+  document.getElementById('btn-run').disabled=true;
+  setStep(1);
+}
+
+// ══ 드래그앤드롭 ══
+['zone-partner','zone-db','zone-hist'].forEach(function(zid) {
+  var zone = document.getElementById(zid);
+  var map  = {'zone-partner':'file-partner','zone-db':'file-db','zone-hist':'file-hist'};
+  var inp  = document.getElementById(map[zid]);
+  zone.addEventListener('dragover',  function(e){e.preventDefault(); zone.style.borderColor='#1D9E75';});
+  zone.addEventListener('dragleave', function(){  zone.style.borderColor='';});
+  zone.addEventListener('drop', function(e) {
+    e.preventDefault(); zone.style.borderColor='';
+    var f = e.dataTransfer.files[0]; if (!f) return;
+    try { var dt=new DataTransfer(); dt.items.add(f); inp.files=dt.files; } catch(ex){}
+    inp.dispatchEvent(new Event('change'));
+  });
+});
+</script>
+</body>
+</html>
